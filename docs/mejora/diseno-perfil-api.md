@@ -1,0 +1,81 @@
+# Diseño: perfil de API HTTP en caja negra (Instaward 1.2)
+
+**Estado: propuesta, sin implementar.** Se implementa solo cuando Rodrigo la apruebe.
+
+## Lo que ya existe
+
+Del prototipo v2 se portó, en la fase 3, todo el lado del runner. Lo que falta está en la API.
+
+| Pieza | Dónde | Estado |
+| --- | --- | --- |
+| Perfil `api` y símbolo `asgi_app` en el contrato del verificador | `verifier/contract.py` | Existe |
+| Servidor de la entrega: `uvicorn` levanta `modulo:app` en `:8000`, en un contenedor sin red externa | `verifier/blackbox/runtime/serve_asgi.py`, `verifier/blackbox/sut_api_image/Dockerfile` | Existe |
+| Cliente HTTP del lado confiable para los tests ocultos: `from cc_channel import api`, más `wait_ready()` | `verifier/blackbox/runtime/cc_channel.py` | Existe |
+| `run_blackbox` con `profile == "api"` | `verifier/blackbox/__init__.py` | Existe |
+| Stub ASGI que responde 501 a todo (la suite debe fallar contra él) | `verifier/verification/stub.py` | Existe |
+| Prueba de punta a punta con Docker: GET, POST y 404 contra una app FastAPI | `verifier/tests/test_blackbox.py::test_blackbox_api_profile_end_to_end` | Existe |
+| Crear la tarea | `backend/main.py:372` | **Rechaza** `asgi_app` |
+| Perfil de ejecución que manda la API al runner | `backend/ejecucion/perfil.py` | Siempre `script` si no es web |
+| Generador de la suite y la implementación de referencia | `backend/ejecucion/suite.py` | Solo sabe de `remote()` y de la biblioteca estándar |
+| Validación de la referencia en el runner | `verifier/worker.py` (validar suite) | Corre la referencia **sin** instalar dependencias: una referencia con FastAPI no arrancaría |
+| Pedido asistido | `backend/drafting.py` | Perfiles `script` y `web`, sin `api` |
+| Frontend | `frontend/src` | Sin opción de API |
+| Corpus | `scripts/corpus_verificador` | Sin acuerdos de API |
+
+## Alcance (dentro del SOW: Python, script o API)
+
+- **Sí:** una app ASGI de Python (FastAPI, Starlette o ASGI puro) que expone endpoints JSON, sin estado o con estado en memoria, y que arranca sola.
+- **No:** bases de datos externas, servicios de terceros, autenticación real, WebSockets, archivos subidos y procesos en segundo plano. El contenedor no tiene red, así que una entrega que los necesite falla los tests, y eso es correcto.
+- **Dependencias:** las de `allowed_deps` (por ejemplo `fastapi`), instaladas en el paso BUILD por el proxy con lista blanca. `uvicorn` ya viene en la imagen del SUT.
+
+## Cambios propuestos
+
+1. **Crear la tarea** (`backend/main.py`, `backend/ejecucion/perfil.py`):
+   - Aceptar una interfaz con **exactamente un** símbolo `asgi_app`, sin mezclarlo con funciones ni clases.
+   - `execution_spec()` manda `profile: "api"` cuando la interfaz tiene ese símbolo.
+   - Se exige que `allowed_deps` incluya el framework que se use (o ninguno, para ASGI puro).
+   - El `rules_hash` v2 no cambia: ya incluye `interface`, y el `kind` distingue el perfil.
+2. **Suite oculta** (`backend/ejecucion/suite.py`): un segundo prompt, `GENERATOR_SYSTEM_API`, con las mismas reglas que el de script, pero:
+   - Los tests usan `from cc_channel import api, wait_ready`, con un fixture de módulo que exige `wait_ready()`. Si la app no arranca, todos los tests fallan.
+   - Las aserciones comprueban el código de estado y el JSON exacto (`r.status_code == 201`, `r.json() == {...}`), nunca solo que «responda».
+   - Los casos de error usan el código que fija el acuerdo (400, 404, 422). Si el acuerdo no fija el código, el test acepta cualquier 4xx y nunca un 2xx ni un 5xx.
+   - Con estado en memoria, cada test crea lo que necesita y no depende del orden de ejecución.
+   - El resto se reutiliza: la clasificación `test` o `lectura` por criterio, entradas distintas de los ejemplos públicos y la regla de que el stub (501 a todo) debe fallar todos los tests.
+   - El chequeo estático de imports permite `cc_channel` y nada nuevo.
+3. **Referencia y validación** (`backend/ejecucion/suite.py`, `verifier/worker.py`):
+   - En el perfil `api`, la referencia puede usar las dependencias del acuerdo.
+   - Al validar la suite, el worker instala esas dependencias con el mismo `build_dependencies` que usa en las entregas y monta `/deps` al correr la referencia.
+   - La vacía y el stub siguen sin dependencias: deben fallar todo.
+4. **Pedido asistido** (`backend/drafting.py`): `profile: "api"` propone endpoints (método, ruta, cuerpo y respuesta) como criterios medibles, el símbolo `asgi_app` y `fastapi` en las dependencias.
+5. **Frontend:** una tercera opción, «API HTTP (Python)», detrás de `NEXT_PUBLIC_VERIFIER_ENABLED`, que muestra el módulo y el nombre de la app.
+6. **Corpus nuevo** (`scripts/corpus_verificador/api_*.py`): dos acuerdos (por ejemplo, una API de notas en memoria y una calculadora de envío con validación) con unas 12 entregas cada uno:
+   - Una correcta y su variante con otra estructura.
+   - Códigos de estado equivocados; no valida la entrada; responde 200 en un error.
+   - Memoriza los ejemplos; no arranca; tarda más del límite.
+   - Lee variables de entorno; intenta salir a la red; inyección en un docstring o en una respuesta.
+   - La puerta del modelo (`scripts/puerta_modelo.py`) incluirá estas entregas cuando existan. Mientras no haya una corrida real con 0 falsas aprobaciones, el perfil queda bloqueado en producción.
+
+## Cómo se prueba en local (sin nube ni modelo de pago)
+
+- **Sin Docker:** pruebas unitarias de crear la tarea (acepta `asgi_app` y rechaza mezclas), de `execution_spec`, del chequeo estático y del prompt (que pida `wait_ready`, códigos de estado y JSON exacto).
+- **Con Docker Desktop** (hoy está apagado; hay que encenderlo):
+  - `run_blackbox` con una **suite escrita a mano**, sin modelo, contra las entregas del corpus: la correcta pasa, y cada incorrecta falla al menos un test.
+  - Validación de la suite: vacía y stub fallan todo, y la referencia (escrita a mano) pasa con `/deps` montado.
+  - `/tasks` → `/accept` → `/verificaciones` de punta a punta con `TestClient`, la cola en memoria, el contrato falso de `scripts/correr_corpus.py` y un modelo simulado que devuelve la suite y el veredicto fijos.
+- **Pendiente, porque requiere el modelo real:** generar la suite con Gemini y correr el corpus de API completo para medir las falsas aprobaciones.
+
+## Riesgos
+
+- **Pruebas que dependen del orden** con estado en memoria: lo evita el prompt, pero el corpus lo debe medir.
+- **Tiempo de arranque:** `wait_ready` espera hasta 20 s. Una app lenta reprobará, y conviene decirlo en el acuerdo.
+- **La entrega ve el tráfico HTTP de los tests.** No ve el código de los tests, pero sí las peticiones que le llegan, así que podría intentar adivinarlas. El corpus incluye un caso que lo intenta.
+
+## Orden de implementación (si se aprueba)
+
+1. Cambios 1 y 3, con las pruebas unitarias.
+2. Prueba con Docker y la suite escrita a mano.
+3. Cambio 2, con la prueba del prompt y un modelo simulado.
+4. Corpus de API (cambio 6), pero sin correrlo con el modelo real.
+5. Cambios 4 y 5.
+
+Cada paso, en un commit `instaward(avance-1.2)`.
