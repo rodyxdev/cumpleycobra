@@ -126,6 +126,29 @@ Medición del 25 de septiembre de 2026 con `gemini-3.5-flash` en Vertex AI y el 
 
 Tests actuales: **294** del backend (`pytest`), **19** del frontend (`npm test`) y **18** del contrato (`cargo test`), todos en verde.
 
+### Puerta del cambio de modelo
+
+El verificador por ejecución no puede usar un modelo que no haya pasado el corpus de regresión: 60 entregas del perfil script (`scripts/corpus_verificador`) con **0 falsas aprobaciones**.
+
+- El modelo declarado por rol está en [`backend/modelo/configurado.json`](backend/modelo/configurado.json).
+- Cada configuración que pasó el corpus está en [`backend/modelo/aprobados.json`](backend/modelo/aprobados.json), con la huella SHA-256 del corpus exacto que pasó y sus corridas.
+- [`scripts/puerta_modelo.py`](scripts/puerta_modelo.py) bloquea (código de salida 1) si el modelo declarado, o el de las variables `LLM_*` con `--entorno`, no tiene una aprobación para el corpus actual. Cambiar de modelo o de proveedor, o modificar el corpus, vuelve a exigir la corrida.
+- La acción [`puerta-modelo`](.github/workflows/puerta-modelo.yml) corre la verificación y sus pruebas en cada cambio a esos archivos. No usa secretos ni llama a ninguna API.
+
+**Qué sí se verifica en local, sin nube ni API de pago:**
+- La lógica de la puerta, con un modelo simulado que recorre las 60 entregas reales: aprobar lo esperado pasa; aprobar todo o una sola entrega que no debía bloquea. También bloquean una entrega sin veredicto, una corrida incompleta, corridas de modelos distintos y un corpus modificado (`backend/tests/test_puerta_modelo.py`, 15 pruebas).
+- Que el modelo declarado (Gemini 3.5 Flash en los dos roles) tiene una aprobación registrada. Viene de las tres corridas reales del 21 de noviembre de 2026 (60 entregas cada una, 0 falsas aprobaciones; [`docs/mejora/fase-3.md`](docs/mejora/fase-3.md)), y el corpus del perfil script no ha cambiado desde entonces.
+
+**Qué requiere el corpus real con un modelo real (pendiente):**
+- Aprobar cualquier modelo nuevo, por ejemplo Muse Spark. Hay que correr `scripts/correr_corpus.py` con Docker y el modelo configurado, lo que gasta créditos, y registrar el resultado con `python scripts/puerta_modelo.py evaluar scripts/.logs/corpus-N.json --registrar`. Una corrida simulada nunca se puede registrar.
+- La comparación de al menos dos modelos que pide el SOW.
+
+**Límite:** el modelo de producción se elige con variables de entorno de Cloud Run, que no están en el repositorio. La puerta protege el modelo declarado; antes de cambiar esas variables, hay que correr `python scripts/puerta_modelo.py verificar --entorno` con los valores nuevos.
+
+```powershell
+backend/.venv/Scripts/python scripts/puerta_modelo.py verificar
+```
+
 ## Despliegue
 
 Guía completa, variables por servicio y verificación en [`docs/despliegue.md`](docs/despliegue.md).

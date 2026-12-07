@@ -1,0 +1,47 @@
+{
+  "aprobados": [
+    {
+      "config": {
+        "suite": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash"
+        },
+        "juez": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash"
+        }
+      },
+      "corpus": "21f751e7c237b52bb11b6a15eb6c4df3fd1d218ea6218a9559e52586a4d1ea08",
+      "entregas": 60,
+      "falsas_aprobaciones": 0,
+      "corridas": [
+        {
+          "corrida": "1",
+          "inicio": "2026-11-21 20:07:36",
+          "entregas": 60,
+          "falsas_aprobaciones": 0,
+          "falsos_rechazos": 1,
+          "simulada": false
+        },
+        {
+          "corrida": "2",
+          "inicio": "2026-11-21 20:11:34",
+          "entregas": 60,
+          "falsas_aprobaciones": 0,
+          "falsos_rechazos": 2,
+          "simulada": false
+        },
+        {
+          "corrida": "3",
+          "inicio": "2026-11-21 20:15:34",
+          "entregas": 60,
+          "falsas_aprobaciones": 0,
+          "falsos_rechazos": 1,
+          "simulada": false
+        }
+      ],
+      "registrado": "2026-12-06",
+      "fuente": "Corridas locales del 21 nov 2026 con scripts/correr_corpus.py (Docker y Gemini por Vertex), resumidas en docs/mejora/fase-3.md; el corpus del perfil script no cambia desde 159d80a"
+    }
+  ]
+}

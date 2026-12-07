@@ -12,6 +12,7 @@ Uso:
     backend/.venv/Scripts/python scripts/correr_corpus.py --corrida prueba --tareas fizzbuzz --entregas correcta memoriza-ejemplo
 
 Métrica que decide: 0 falsas aprobaciones (entrega que no debía aprobarse y se aprobó).
+Antes de usar un modelo nuevo: `python scripts/puerta_modelo.py evaluar scripts/.logs/corpus-N.json --registrar`.
 """
 
 import argparse
@@ -137,6 +138,9 @@ def main_corpus() -> int:
                         "proveedor_suite": os.environ.get("LLM_SUITE_PROVIDER", "gemini"),
                         "proveedor_juez": os.environ.get("LLM_JUEZ_PROVIDER", "gemini"),
                         "modelo": settings.gemini_model, "tareas": []}
+    # Proveedor y modelo reales por rol (los lee scripts/puerta_modelo.py evaluar).
+    from backend.llm import provider_for  # noqa: E402
+    resultados["config"] = {rol: dict(zip(("provider", "model"), provider_for(rol))) for rol in ("suite", "juez")}
 
     for tarea in TAREAS:
         if args.tareas and tarea.NOMBRE not in args.tareas:

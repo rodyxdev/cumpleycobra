@@ -1,0 +1,4 @@
+{
+  "suite": {"provider": "gemini", "model": "gemini-3.5-flash"},
+  "juez": {"provider": "gemini", "model": "gemini-3.5-flash"}
+}

@@ -1,0 +1,47 @@
+# Puerta del cambio de modelo (Instaward 1.6): ningún modelo entra sin 0 falsas aprobaciones en el
+# corpus de 60 entregas. No llama a ninguna API ni usa secretos: revisa que el modelo declarado en
+# backend/modelo/configurado.json tenga una aprobación registrada para el corpus actual y corre las
+# pruebas de la puerta con un modelo simulado.
+name: puerta-modelo
+
+on:
+  pull_request:
+    paths:
+      - "backend/modelo/**"
+      - "backend/llm.py"
+      - "backend/plantilla.py"
+      - "backend/casos/**"
+      - "scripts/corpus_verificador/**"
+      - "scripts/corpus_motor.json"
+      - "scripts/puerta_modelo.py"
+      - "backend/tests/test_puerta_modelo.py"
+      - ".github/workflows/puerta-modelo.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/modelo/**"
+      - "backend/llm.py"
+      - "backend/plantilla.py"
+      - "backend/casos/**"
+      - "scripts/corpus_verificador/**"
+      - "scripts/corpus_motor.json"
+      - "scripts/puerta_modelo.py"
+      - "backend/tests/test_puerta_modelo.py"
+      - ".github/workflows/puerta-modelo.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  puerta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -r backend/requirements.txt
+      - name: El modelo declarado pasó el corpus actual
+        run: python scripts/puerta_modelo.py verificar
+      - name: La puerta bloquea con una sola falsa aprobación (modelo simulado)
+        run: python -m pytest backend/tests/test_puerta_modelo.py -q
