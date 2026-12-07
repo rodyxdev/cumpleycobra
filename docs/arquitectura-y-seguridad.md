@@ -301,9 +301,10 @@ Documentados en `CLAUDE.md`, `README.md`, `docs/mejora/fase-1.md`, `docs/mejora/
    - *Qué puede hacer con ella:* en el v1 desplegado, `release(task_id, freelancer, …)` recibe la dirección del programador como argumento y el contrato no la compara con nadie (el amarre vive en el backend), así que la llave basta para pagar **cualquier** depósito en `Funded`, antes de su plazo, **a cualquier dirección**. Lo que no puede: tocar tareas ya `Released` o `Refunded`, ni impedir `timeout_refund` (sin permisos) o `client_release`.
    - *No hay forma de rotarla en v1:* el contrato no tiene `rotate_arbiter`; si la llave se filtra, la única salida es desplegar otro contrato y esperar a que los depósitos vivos se paguen o se reembolsen por plazo.
    - *Pendiente (candidato v1.1, sin desplegar):* `assign_freelancer` haría que el contrato rechace pagos a una dirección distinta del programador registrado, y `rotate_arbiter` permitiría cambiar la llave con doble firma (`docs/hitos/comparativa-v2-v15.md`). Se decide después de los pilotos; mientras tanto, todo sigue en testnet sin dinero real.
+   - *Alcance actual:* el límite existe en el contrato v1 desplegado en **Stellar Testnet**, donde solo hay USDC de prueba. La edición experimental en mainnet usó un contrato aparte y otra llave de árbitro; está **pausada, con saldo 0 y la cuenta de su árbitro cerrada** (`docs/mainnet.md`). No hay evidencia conocida de uso indebido de la llave. No se puede afirmar que todo `release` venga de un veredicto del motor: en la fase 0 el árbitro firmó `release` a mano desde la CLI para probar el contrato (`docs/fases/fase-0.md`). Es un límite conocido, con la mitigación prevista arriba.
 4. **Contratos Soroban v1 y v2 sin auditoría formal:**
    - Ninguno de los dos contratos ha sido auditado por un tercero; v2 añade superficie de ataque con el pago por hitos y plazos de hasta 28 días (que dependen de la renovación del TTL de 30 días en Soroban) (`docs/hitos/diseno.md`, `docs/instaward/seguimiento.md`).
-   - *Mitigación:* todo permanece exclusivamente en **Stellar Testnet** sin dinero real; mainnet no se habilita sin auditoría, separación de llaves y revisión legal/fiscal (`CLAUDE.md`, `README.md`).
+   - *Mitigación:* el producto (v1 y v2) corre solo en **Stellar Testnet**, sin dinero real. Hubo una edición experimental en mainnet con un contrato aparte y mínimo, que ya está pausada, con saldo 0 y la cuenta de su árbitro cerrada (`docs/mainnet.md`); el producto no pasa a mainnet sin auditoría, separación de llaves y revisión legal/fiscal (`CLAUDE.md`, `README.md`).
 5. **Corpus escrito por el mismo equipo y dependencia del modelo de IA:**
    - El corpus del verificador suma 252 verificaciones (213 de `script` sobre 5 acuerdos / 60 entregas y 39 de `web` sobre 2 acuerdos / 13 entregas, todas con 0 falsas aprobaciones bajo Gemini 3.5 Flash), pero lo escribió el mismo equipo/agente que construyó el verificador (`docs/mejora/fase-3.md`, `docs/mejora/verificador-produccion.md`).
    - Falta probar entregas adversarias de personas externas y realizar una revisión externa del aislamiento (`docs/mejora/verificador-produccion.md`).
@@ -320,14 +321,14 @@ Documentados en `CLAUDE.md`, `README.md`, `docs/mejora/fase-1.md`, `docs/mejora/
 
 ## 6. Cómo reportar un problema de seguridad
 
-- **Contacto privado de seguridad:** **pendiente de confirmar** (correo o canal privado dedicado aún no publicado en el repositorio).
-- **Clave PGP, plazo comprometido de respuesta y política de recompensas:** **pendiente de confirmar**.
+- **Canal privado:** el reporte privado de vulnerabilidades de GitHub del repositorio: pestaña **Security** → **Report a vulnerability** (https://github.com/rodyxdev/cumpleycobra/security/advisories/new). Solo el mantenedor ve el reporte. La política está en [`SECURITY.md`](../SECURITY.md).
+- **Clave PGP, plazo comprometido de respuesta y política de recompensas:** no hay. Es un proyecto de una sola persona en testnet, sin programa de recompensas.
 
-Mientras se confirma el canal oficial:
-- **No publiques** vulnerabilidades sin parchear (escapes de contenedor o gVisor, evasiones de la regla determinista o de las defensas contra inyección, fallos en los contratos Soroban v1/v2 o exposición de secretos) en *issues* o *pull requests* públicos del repositorio.
+Al reportar:
+- **No publiques** vulnerabilidades sin parchear (escapes de contenedor o gVisor, evasiones de la regla determinista o de las defensas contra inyección, fallos en los contratos Soroban o exposición de secretos) en *issues* o *pull requests* públicos del repositorio.
 - **No pruebes** exploits ni cargas destructivas contra producción (`cumpleycobra-api`), staging (`cumpleycobra-api-staging`) ni las VMs desplegadas; utiliza únicamente una instancia local (`compose.yaml`, `pytest` y Docker local).
-- Al reportar (cuando el canal esté confirmado), incluye:
-  1. Componente afectado (API, VM/sandbox, proxy, regla determinista, contrato Soroban v1 o v2, frontend).
+- Incluye:
+  1. Componente afectado (API, VM/sandbox, proxy, regla determinista, contrato Soroban, frontend).
   2. Pasos mínimos y reproducibles o prueba de concepto en entorno local.
   3. Impacto observado y cualquier evidencia relevante (sin incluir secretos reales).
 
