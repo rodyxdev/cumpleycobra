@@ -30,6 +30,7 @@ from .ejecucion import suite as exec_suite
 from .ejecucion import arranque as exec_arranque
 from .ejecucion import evidencia as exec_evidencia
 from .ejecucion import web as exec_web
+from .ejecucion.perfil import api_problem as exec_api_problem
 from .ejecucion.perfil import public_plan as exec_public_plan
 from .ejecucion.cola import make_queue
 from verifier.contract import Interface, WebSpec
@@ -370,7 +371,11 @@ async def create_task(body: CreateTaskIn, request: Request):
             if body.interface is None:
                 raise err(400, "INVALID_REQUEST", "Una tarea con verificación por ejecución necesita 'interface'")
             if any(sym.kind == "asgi_app" for sym in body.interface.symbols):
-                raise err(400, "INVALID_REQUEST", "Por ahora la verificación por ejecución solo acepta funciones y clases")
+                if not ejecucion.api_enabled():
+                    raise err(400, "INVALID_REQUEST", "Por ahora la verificación por ejecución solo acepta funciones y clases")
+                problem = exec_api_problem(body.interface, body.allowed_deps)
+                if problem:
+                    raise err(400, "INVALID_REQUEST", problem)
             base_spec["verification"] = "execution"
             base_spec["interface"] = body.interface.model_dump(mode="json")
     elif body.interface is not None or web_task:

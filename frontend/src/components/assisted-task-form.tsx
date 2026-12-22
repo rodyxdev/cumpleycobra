@@ -13,7 +13,7 @@ import { api, type CriterionReview, type Demo, type Spec } from "@/lib/api";
 import { Money, FxNotice, parsePesos, useFx } from "@/components/money";
 import { store } from "@/lib/store";
 import { VERIFIER_ENABLED } from "@/lib/app-mode";
-import { buildInterface, guessInterface, interfaceProblem, parsePages } from "@/lib/verification";
+import { apiDeps, apiInterfaceProblem, buildApiInterface, buildInterface, guessInterface, interfaceProblem, parsePages } from "@/lib/verification";
 
 export function AssistedTaskForm() {
   const router = useRouter();
@@ -30,12 +30,17 @@ export function AssistedTaskForm() {
   // Fase 3: verificar ejecutando (solo si el backend lo tiene habilitado y abierto para esta wallet:
   // en producción puede estar limitado a una lista de cuentas mientras se prueba).
   const [executeChoice, setExecute] = useState(false);
-  const [access, setAccess] = useState<{ address: string; ok: boolean } | null>(null);
+  const [access, setAccess] = useState<{ address: string; ok: boolean; api: boolean } | null>(null);
   const verifierOk = VERIFIER_ENABLED && !!wallet.address && access?.address === wallet.address && access.ok;
   const execute = executeChoice && verifierOk;
+  const apiOk = verifierOk && !!access?.api;
   const [iface, setIface] = useState({ module: "", name: "", signature: "" });
   // Perfil web: un sitio (HTML/CSS/JS) que se revisa en un navegador; en lugar de interfaz, páginas.
-  const [kind, setKind] = useState<"script" | "web">("script");
+  const [kindChoice, setKind] = useState<"script" | "web" | "api">("script");
+  const kind = kindChoice === "api" && !apiOk ? "script" : kindChoice;
+  const profile = execute && kind !== "script" ? kind : undefined;
+  // Perfil API: el módulo y el nombre de la app ASGI que levanta el verificador.
+  const [app, setApp] = useState({ module: "main", name: "app" });
   const [pagesText, setPagesText] = useState("/");
 
   useEffect(() => {
@@ -43,8 +48,8 @@ export function AssistedTaskForm() {
     if (!VERIFIER_ENABLED || !address) return;
     let alive = true;
     api.verifierAccess(address).then(
-      (r) => { if (alive) setAccess({ address, ok: r.available }); },
-      () => { if (alive) setAccess({ address, ok: false }); },
+      (r) => { if (alive) setAccess({ address, ok: r.available, api: !!r.api }); },
+      () => { if (alive) setAccess({ address, ok: false, api: false }); },
     );
     return () => { alive = false; };
   }, [wallet.address]);
@@ -67,6 +72,7 @@ export function AssistedTaskForm() {
   const pages = parsePages(pagesText);
   const ifaceProblem = !execute ? null
     : kind === "web" ? (typeof pages === "string" ? pages : null)
+    : kind === "api" ? apiInterfaceProblem(app.module, app.name)
     : interfaceProblem(iface.module, iface.name, iface.signature);
   const minMinutes = execute ? 15 : 1; // la verificación por ejecución necesita al menos 5 min de plazo al encolar
   const valid = validCriteria && !!spec?.description.trim() && units !== null && mins >= minMinutes && mins <= 10080 && !ifaceProblem;
@@ -86,7 +92,7 @@ export function AssistedTaskForm() {
     setBusy("draft");
     setError(null);
     try {
-      const result = await api.draft(raw, execute && kind === "web" ? "web" : undefined);
+      const result = await api.draft(raw, profile);
       setSpec(result);
       setOriginal(raw);
       setReviews(null);
@@ -99,7 +105,7 @@ export function AssistedTaskForm() {
     if (!spec) return;
     setBusy("review");
     setError(null);
-    try { setReviews((await api.reviewDraft(spec.criteria, execute && kind === "web" ? "web" : undefined)).criteria); }
+    try { setReviews((await api.reviewDraft(spec.criteria, profile)).criteria); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(null); }
   }
@@ -114,6 +120,8 @@ export function AssistedTaskForm() {
         amount: units, deadline_minutes: mins,
         ...(execute && kind === "web" && typeof pages !== "string"
           ? { verification: "execution", language: "web", web: { pages } }
+          : execute && kind === "api"
+          ? { verification: "execution", allowed_deps: apiDeps(spec.allowed_deps), interface: buildApiInterface(app.module, app.name) }
           : execute ? { verification: "execution", interface: buildInterface(iface.module, iface.name, iface.signature) } : {}),
       });
       store.saveClientTask({ ...created, amount: units, deadline_minutes: mins, client_address: wallet.address });
@@ -172,6 +180,7 @@ export function AssistedTaskForm() {
                   onChange={(e) => setSpec({ ...spec, description: e.target.value })} />
                 <p className="text-sm text-muted-foreground">{execute && kind === "web"
                   ? `Sitio web · ${spec.allowed_deps.length ? `Paquetes de npm permitidos: ${spec.allowed_deps.join(", ")}` : "Sin paquetes de npm"}`
+                  : execute && kind === "api" ? `API HTTP en Python · Paquetes permitidos: ${apiDeps(spec.allowed_deps).join(", ")}`
                   : `Python · ${spec.allowed_deps.length ? `Librerías permitidas: ${spec.allowed_deps.join(", ")}` : "Sin librerías permitidas"}`}</p>
               </div>
 
@@ -195,7 +204,7 @@ export function AssistedTaskForm() {
                         onClick={() => editCriteria(spec.criteria.map((c, i) => i === index ? review.suggestion! : c))}>
                         Aplicar sugerencia
                       </Button>
-                    </> : <p>✓ Verificable por lectura del código</p>}
+                    </> : <p>✓ {execute ? "Verificable" : "Verificable por lectura del código"}</p>}
                   </div>}
                 </div>;
               })}
@@ -250,7 +259,7 @@ export function AssistedTaskForm() {
                 </label>
                 {execute && (
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Qué se entrega">
-                    {([["script", "Código de Python"], ["web", "Sitio web"]] as const).map(([k, text]) => (
+                    {([["script", "Código de Python"], ["web", "Sitio web"], ...(apiOk ? [["api", "API HTTP (Python)"]] : [])] as ["script" | "web" | "api", string][]).map(([k, text]) => (
                       <Button key={k} role="radio" aria-checked={kind === k} size="sm" variant={kind === k ? "default" : "outline"}
                         disabled={!!busy} onClick={() => setKind(k)}>{text}</Button>
                     ))}
@@ -263,6 +272,18 @@ export function AssistedTaskForm() {
                       onChange={(e) => setPagesText(e.target.value)} placeholder="/, /contacto" />
                     {ifaceProblem && <p className="text-sm text-[var(--alert-foreground)]">{ifaceProblem}</p>}
                     <p className="text-xs text-muted-foreground">Las páginas entran al acuerdo (rules_hash). Un navegador real revisa cada una a 1440 px y a 390 px, y toma capturas.</p>
+                  </div>
+                )}
+                {execute && kind === "api" && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2"><Label htmlFor="api-modulo">Módulo</Label>
+                      <Input id="api-modulo" value={app.module} disabled={!!busy} className="font-mono"
+                        onChange={(e) => setApp({ ...app, module: e.target.value })} /></div>
+                    <div className="space-y-2"><Label htmlFor="api-app">Nombre de la app</Label>
+                      <Input id="api-app" value={app.name} disabled={!!busy} className="font-mono"
+                        onChange={(e) => setApp({ ...app, name: e.target.value })} /></div>
+                    {ifaceProblem && <p className="text-sm text-[var(--alert-foreground)] sm:col-span-2">{ifaceProblem}</p>}
+                    <p className="text-xs text-muted-foreground sm:col-span-2">Entran al acuerdo (rules_hash). El verificador levanta esa app sin internet y le hace peticiones HTTP: los criterios deben decir método, ruta, código de estado y JSON. Si los escribiste para otro tipo de entrega, vuelve a pedir la mejora.</p>
                   </div>
                 )}
                 {execute && kind === "script" && (

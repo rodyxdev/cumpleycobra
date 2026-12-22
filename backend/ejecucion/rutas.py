@@ -852,9 +852,11 @@ DEFAULT_STUCK_SECS = 15 * 60
 async def verifier_access(address: str = ""):
     """¿Esta dirección puede crear tareas por ejecución? El frontend muestra la opción solo si sí."""
     guard_enabled()
-    from . import client_allowed
+    from . import api_enabled, client_allowed
 
-    return {"available": bool(address) and client_allowed(address)}
+    available = bool(address) and client_allowed(address)
+    # `api` solo aparece con el perfil encendido: sin la variable, la respuesta es la de siempre.
+    return {"available": available, **({"api": available} if api_enabled() else {})}
 
 
 @router.get("/health/verificador")

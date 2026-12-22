@@ -36,7 +36,7 @@ export type OnchainTask = {
 };
 
 /** Fase 3: lo que la entrega debe exponer para verificarla ejecutando. */
-export type InterfaceSymbol = { module: string; name: string; kind: "function" | "class"; signature: string; description?: string };
+export type InterfaceSymbol = { module: string; name: string; kind: "function" | "class" | "asgi_app"; signature: string; description?: string };
 export type Interface = { language: "python"; symbols: InterfaceSymbol[] };
 
 /** Plan público de la suite oculta: nunca trae el código de los tests. */
@@ -243,9 +243,10 @@ export const api = {
       method: "POST", headers: { "X-Freelancer-Token": token }, body: JSON.stringify({ code_hash }),
     }),
   // `profile: "web"` (verificador, perfil web): criterios que se comprueban en un navegador.
-  draft: (raw_request: string, profile?: "web") =>
+  // `profile: "api"`: criterios que se comprueban con peticiones HTTP.
+  draft: (raw_request: string, profile?: "web" | "api") =>
     request<Spec>("/tasks/draft", { method: "POST", body: JSON.stringify(profile ? { raw_request, profile } : { raw_request }) }),
-  reviewDraft: (criteria: string[], profile?: "web") =>
+  reviewDraft: (criteria: string[], profile?: "web" | "api") =>
     request<{ criteria: CriterionReview[] }>("/tasks/draft/review", {
       method: "POST", body: JSON.stringify(profile ? { criteria, profile } : { criteria }),
     }),
@@ -280,7 +281,7 @@ export const api = {
     request<{ task_id: string; invite_path: string; available: number; yours: boolean }>(
       `/probar?address=${encodeURIComponent(address)}`),
   verifierAccess: (address: string) =>
-    request<{ available: boolean }>(`/verifier/acceso?address=${encodeURIComponent(address)}`),
+    request<{ available: boolean; api?: boolean }>(`/verifier/acceso?address=${encodeURIComponent(address)}`),
   retrySuite: (id: string, clientToken: string) =>
     request<SuitePlan & { task_id: string }>(`/tasks/${encodeURIComponent(id)}/suite/reintentar`, {
       method: "POST", headers: { "X-Client-Token": clientToken },

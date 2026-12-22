@@ -83,6 +83,28 @@ export function buildInterface(module: string, name: string, signature: string):
   return { language: "python", symbols: [{ module: module.trim(), name: name.trim(), kind: "function", signature: signature.trim() }] };
 }
 
+/** Una tarea de API expone una sola app ASGI (p. ej. de FastAPI), que el verificador levanta. */
+export function buildApiInterface(module: string, name: string): Interface {
+  return { language: "python", symbols: [{ module: module.trim(), name: name.trim(), kind: "asgi_app", signature: `${name.trim()}: aplicación ASGI` }] };
+}
+
+export function apiInterfaceProblem(module: string, name: string): string | null {
+  if (!MODULE.test(module.trim())) return "El módulo debe ser un nombre de Python (letras, números y _; puntos para paquetes).";
+  if (!IDENT.test(name.trim())) return "La app debe ser un nombre de Python (letras, números y _).";
+  return null;
+}
+
+export const API_DEPS = ["fastapi", "pydantic"];
+
+/** Sin dependencias en el acuerdo, una API usa FastAPI; si el cliente ya acordó otras, se respetan. */
+export function apiDeps(deps: string[]): string[] {
+  return deps.length ? deps : API_DEPS;
+}
+
+export function isApi(iface: Interface | null | undefined): boolean {
+  return !!iface?.symbols.some((s) => s.kind === "asgi_app");
+}
+
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const SHA = /^[0-9a-f]{40}$/;
 

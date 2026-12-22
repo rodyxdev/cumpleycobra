@@ -17,6 +17,12 @@ def enabled() -> bool:
     return os.environ.get("VERIFIER_ENABLED", "").strip().lower() in ("1", "true", "yes")
 
 
+def api_enabled() -> bool:
+    """`VERIFIER_API_ENABLED`: perfil de API HTTP (Instaward 1.2). Apagado por defecto: se enciende
+    cuando el corpus de API tenga una corrida con el modelo real y 0 falsas aprobaciones."""
+    return enabled() and os.environ.get("VERIFIER_API_ENABLED", "").strip().lower() in ("1", "true", "yes")
+
+
 def allowed_clients() -> frozenset[str] | None:
     """`VERIFIER_ALLOWED_CLIENTS`: direcciones G… separadas por comas que pueden crear tareas por
     ejecución (para probar en producción sin abrirlo al público). Sin la variable: todas."""

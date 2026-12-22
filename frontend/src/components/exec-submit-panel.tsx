@@ -13,7 +13,7 @@ import { useVerification } from "@/hooks/use-verification";
 import { api, type Caso, type TaskView, type VerificationSource } from "@/lib/api";
 import { closedReason } from "@/lib/format";
 import type { FreelancerTask } from "@/lib/store";
-import { parseRepo, zipSource } from "@/lib/verification";
+import { isApi, parseRepo, zipSource } from "@/lib/verification";
 
 const MIN_SECONDS = 300; // mismo margen que el backend para encolar (VERIFY_MIN_SECONDS)
 
@@ -24,7 +24,7 @@ export function ExecSubmitPanel({ task, mine, secondsLeft, onDone }: {
   task: TaskView; mine: FreelancerTask; secondsLeft: number | null; onDone: () => void;
 }) {
   const [casos, setCasos] = useState<Caso[]>([]);
-  const [mode, setMode] = useState<Mode>(task.web ? "zip" : "caso");
+  const [mode, setMode] = useState<Mode>(task.web ? "zip" : isApi(task.interface) ? "pegar" : "caso");
   const [selected, setSelected] = useState("A");
   const [pasted, setPasted] = useState("");
   const [zip, setZip] = useState<File | null>(null);
@@ -39,6 +39,7 @@ export function ExecSubmitPanel({ task, mine, secondsLeft, onDone }: {
   }, []);
 
   const web = !!task.web;
+  const http = isApi(task.interface);
   const moduleName = task.interface?.symbols[0]?.module ?? "solucion";
   const caso = casos.find((c) => c.id === selected);
   const funded = task.onchain?.status === "Funded";
@@ -72,6 +73,7 @@ export function ExecSubmitPanel({ task, mine, secondsLeft, onDone }: {
 
   const modes: [Mode, string][] = web
     ? [["zip", "Subir ZIP"], ["repo", "Repositorio público"]]
+    : http ? [["pegar", "Pegar código"], ["zip", "Subir ZIP"], ["repo", "Repositorio público"]]
     : [["caso", "Casos de la demo"], ["pegar", "Pegar código"], ["zip", "Subir ZIP"], ["repo", "Repositorio público"]];
 
   return (
@@ -88,6 +90,10 @@ export function ExecSubmitPanel({ task, mine, secondsLeft, onDone }: {
               <>Tu sitio se sirve en un contenedor aislado, sin internet, y se revisa en un navegador real las páginas{" "}
                 <code className="font-mono">{task.web!.pages.join(", ")}</code>. Entrega un index.html en la raíz o un
                 proyecto npm con package-lock.json y un script build.</>
+            ) : http ? (
+              <>Tu API se levanta en un contenedor aislado, sin internet, y la suite oculta le hace peticiones HTTP. Debe
+                arrancar en menos de 20 segundos y exponer la app{" "}
+                <code className="font-mono">{task.interface!.symbols.map((s) => `${s.module}:${s.name}`).join(", ")}</code>.</>
             ) : (
               <>Tu entrega corre en un contenedor aislado, sin red, contra la suite oculta. Debe exponer{" "}
                 <code className="font-mono">{task.interface?.symbols.map((s) => `${s.module}.${s.name}`).join(", ")}</code>.</>
@@ -118,6 +124,9 @@ export function ExecSubmitPanel({ task, mine, secondsLeft, onDone }: {
               <Label htmlFor="codigo-pegado">Contenido de {moduleName}.py</Label>
               <Textarea id="codigo-pegado" value={pasted} onChange={(e) => setPasted(e.target.value)} rows={10}
                 className="font-mono text-sm" disabled={busy} placeholder="Pega aquí tu módulo de Python" />
+              {http && task.allowed_deps.length > 0 && (
+                <p className="text-xs text-muted-foreground">Se instalan las dependencias del acuerdo: {task.allowed_deps.join(", ")}.</p>
+              )}
             </div>
           )}
           {mode === "zip" && (

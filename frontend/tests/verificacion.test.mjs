@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildInterface, guessInterface, interfaceProblem, isFinal, parsePages, parseRepo, progressLines, zipSource } from "../src/lib/verification.ts";
+import { apiDeps, apiInterfaceProblem, buildApiInterface, buildInterface, isApi, guessInterface, interfaceProblem, isFinal, parsePages, parseRepo, progressLines, zipSource } from "../src/lib/verification.ts";
 
 test("propone la interfaz desde la firma de la descripción", () => {
   const spec = {
@@ -72,4 +72,17 @@ test("el motivo de cierre dice si la tarea se pagó o se reembolsó", async () =
   assert.match(closedReason("Released"), /ya se pagó/);
   assert.match(closedReason("Refunded"), /volvió al cliente/);
   assert.match(closedReason(undefined), /todavía no deposita/);
+});
+
+test("una API acuerda una sola app ASGI y, sin dependencias, usa FastAPI", () => {
+  assert.equal(apiInterfaceProblem("main", "app"), null);
+  assert.match(apiInterfaceProblem("mi-api", "app"), /módulo/);
+  assert.match(apiInterfaceProblem("main", "mi app"), /app/);
+  const iface = buildApiInterface(" main ", " app ");
+  assert.deepEqual(iface, { language: "python", symbols: [{ module: "main", name: "app", kind: "asgi_app", signature: "app: aplicación ASGI" }] });
+  assert.equal(isApi(iface), true);
+  assert.equal(isApi(buildInterface("m", "f", "f()")), false);
+  assert.equal(isApi(null), false);
+  assert.deepEqual(apiDeps([]), ["fastapi", "pydantic"]);
+  assert.deepEqual(apiDeps(["starlette"]), ["starlette"]);
 });
