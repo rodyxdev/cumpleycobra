@@ -251,3 +251,29 @@ def test_runtime_files_are_split_by_side():
     assert not {"adapter.py", "relay.py"} & set(TRUSTED_FILES)
     assert all((RUNTIME / f).exists() for f in (*SUT_FILES, *TRUSTED_FILES))
     assert Path(RUNTIME).is_dir()
+
+
+@pytest.mark.parametrize("salida", ["", "<no value>", "invalid IP"])
+def test_una_entrega_que_ya_termino_no_es_falla_del_verificador(monkeypatch, salida):
+    """Sin IP porque la app murió: los tests corren contra un puerto cerrado. Si sigue viva, es falla nuestra."""
+    from types import SimpleNamespace
+
+    from verifier import blackbox
+    from verifier.sandbox import SandboxUnavailable, runner
+
+    monkeypatch.setattr(runner, "_docker", lambda *a, **k: SimpleNamespace(stdout=salida + "\n", returncode=0))
+    muerta = SimpleNamespace(name="x", state=lambda: {"running": False, "exit_code": 1})
+    viva = SimpleNamespace(name="x", state=lambda: {"running": True, "exit_code": 0})
+    assert blackbox.sut_url(muerta, "red") == "http://127.0.0.1:8000"
+    with pytest.raises(SandboxUnavailable):
+        blackbox.sut_url(viva, "red")
+
+
+@requires_docker
+def test_api_que_no_arranca_siempre_deja_reporte(tmp_path):
+    ws = write_files(tmp_path / "ws", {"app.py": "raise RuntimeError('x')\n"})
+    suite = tmp_path / "suite"
+    write_suite_dir(suite, {"test_c1.py": API_TESTS})
+    app = InterfaceSymbol(module="app", name="app", kind="asgi_app", signature="app")
+    run = run_blackbox(ws, suite, ExecutionSpec(profile="api", interface=Interface(symbols=[app])))
+    assert run.report_found and {o.outcome for o in run.outcomes} == {"failed"}

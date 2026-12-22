@@ -63,6 +63,20 @@ def pytest_command(timeout_per_test: int) -> str:
     )
 
 
+def sut_url(sut, network: str) -> str:
+    """Dirección de la entrega. Por IP y no por el alias `sut`: bajo gVisor el DNS interno de Docker
+    no resuelve. Si la entrega ya terminó (p. ej. su app no se pudo importar) su contenedor pierde la
+    IP: los tests corren contra un puerto cerrado y fallan. Es un defecto de la entrega, no una falla
+    del verificador (que se reintentaría)."""
+    try:
+        return f"http://{container_ip(sut.name, network)}:8000"
+    except SandboxUnavailable:
+        state = sut.state()
+        if state["running"] or state["exit_code"] is None:
+            raise
+        return "http://127.0.0.1:8000"
+
+
 def run_blackbox(workspace: Path, suite_dir: Path, spec: ExecutionSpec, *, deps_mount: Mount | None = None) -> BlackboxRun:
     s = get_settings()
     limits = SandboxLimits.from_settings()
@@ -95,8 +109,7 @@ def run_blackbox(workspace: Path, suite_dir: Path, spec: ExecutionSpec, *, deps_
                 None, pytest_command(s.hidden_test_timeout_s), out,
                 image=runner, limits=trusted_limits, network=network.name,
                 mounts=(Mount(str(suite_dir), HIDDEN_MOUNT), Mount(str(trusted_rt), "/cc")),
-                # Por IP y no por el alias `sut`: bajo gVisor el DNS interno de Docker no resuelve.
-                env={"CC_SUT_URL": f"http://{container_ip(sut.name, network.name)}:8000",
+                env={"CC_SUT_URL": sut_url(sut, network.name),
                      "CC_CALL_TIMEOUT": str(s.call_timeout_s)},
             )
             report = out / "junit.xml"

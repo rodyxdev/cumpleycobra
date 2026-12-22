@@ -20,6 +20,7 @@ que una salida infinita no agote la memoria del verifier.
 
 from __future__ import annotations
 
+import ipaddress
 import io
 import subprocess
 import tarfile
@@ -352,8 +353,10 @@ def container_ip(name: str, network: str) -> str:
     funciona: el stack de red de runsc no usa las reglas iptables del contenedor. Por IP sí conecta."""
     fmt = '{{(index .NetworkSettings.Networks "%s").IPAddress}}' % network
     ip = _docker(["inspect", "--format", fmt, name]).stdout.strip()
-    if not ip or ip == "<no value>":
-        raise SandboxUnavailable(f"el contenedor {name} no tiene IP en la red {network}")
+    try:
+        ipaddress.ip_address(ip)  # un contenedor detenido da "", "<no value>" o "invalid IP" según la versión
+    except ValueError:
+        raise SandboxUnavailable(f"el contenedor {name} no tiene IP en la red {network}") from None
     return ip
 
 

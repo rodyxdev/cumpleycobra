@@ -153,7 +153,14 @@ class _Api:
         return self._client
 
     def request(self, method, url, **kwargs):
-        return self._http().request(method, url, **kwargs)
+        import httpx
+
+        try:
+            return self._http().request(method, url, **kwargs)
+        except httpx.TimeoutException:
+            raise SubmissionTimeout(f"{method} {url}: la entrega no respondió a tiempo") from None
+        except httpx.TransportError as exc:
+            raise SubmissionCrashed(f"{method} {url}: no se pudo contactar a la entrega: {exc}") from None
 
     def __getattr__(self, method):
         if method in ("get", "post", "put", "patch", "delete", "head", "options"):

@@ -12,6 +12,7 @@ en la API con las capturas.
 from __future__ import annotations
 
 import re
+import sys
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -118,3 +119,20 @@ class ExecutionSpec(_Strict):
 def normalize_dist_name(name: str) -> str:
     """Nombre de distribución normalizado (PEP 503)."""
     return re.sub(r"[-_.]+", "-", name).lower()
+
+
+_DIST_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
+
+
+def agreed_requirements(allowed: list[str]) -> list[str]:
+    """Las dependencias del acuerdo como requisitos de pip, sin versión (perfil api).
+
+    Se usan para la implementación de referencia y para el código pegado, que no trae
+    `requirements.txt`. Solo nombres: una opción, una URL o una ruta es un error."""
+    out: list[str] = []
+    for dep in allowed:
+        if not _DIST_NAME.fullmatch(dep) or len(dep) > 100:
+            raise ValueError(f"dependencia inválida: {dep[:60]!r} (solo el nombre del paquete de PyPI)")
+        if dep.lower() not in sys.stdlib_module_names and normalize_dist_name(dep) not in out:
+            out.append(normalize_dist_name(dep))
+    return out

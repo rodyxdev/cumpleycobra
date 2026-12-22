@@ -39,7 +39,7 @@ import httpx
 
 from verifier.blackbox import run_blackbox
 from verifier.config import get_settings
-from verifier.contract import ExecutionSpec
+from verifier.contract import ExecutionSpec, agreed_requirements
 from verifier.ingest import GitHubPublicSource, IngestError, ZipSource, fetch_submission, hash_workspace, rmtree_force
 from verifier.sandbox import DepsVolume, SandboxUnavailable, build_dependencies, ensure_runner_image
 from verifier.verification.hygiene import check_hygiene
@@ -217,6 +217,26 @@ def run_suite_job(job: Job) -> None:
             job.progress("suite", f"validando la ronda {step.get('round')} en un navegador")
             step = job.send("suite/validation", run_web_suite_step(step))
         return
+    # Perfil api: la referencia usa las dependencias del acuerdo (p. ej. fastapi). La vacía y el stub no.
+    requirements = agreed_requirements(spec.allowed_dependencies) if spec.profile == "api" else []
+    volume = None
+    try:
+        if requirements and step and step.get("next") == "validate":
+            job.progress("suite", "instalando las dependencias del acuerdo")
+            image = ensure_runner_image()
+            volume = DepsVolume(image)
+            build = build_dependencies(requirements, volume, image)
+            if build.exit_code != 0:
+                job.send("fail", {"message": "no se pudieron instalar las dependencias del acuerdo: "
+                                             + (build.stderr.strip()[-300:] or "sin detalle")})
+                return
+        validate_suite_rounds(job, spec, step, volume.mount() if volume else None)
+    finally:
+        if volume:
+            volume.remove()
+
+
+def validate_suite_rounds(job: Job, spec: ExecutionSpec, step: dict, deps_mount) -> None:
     while step and step.get("next") == "validate":
         job.progress("suite", f"validando la ronda {step.get('round')}")
         with tempfile.TemporaryDirectory(prefix="cc-suite-") as tmp:
@@ -235,7 +255,7 @@ def run_suite_job(job: Job) -> None:
                 ref.mkdir()
                 for m in step["reference"]:
                     write_pasted(ref, m["module"], m["code"])
-                body["reference"] = run_summary(run_blackbox(ref, suite, spec))
+                body["reference"] = run_summary(run_blackbox(ref, suite, spec, deps_mount=deps_mount))
         step = job.send("suite/validation", body)
 
 
@@ -330,6 +350,9 @@ def run_verify_job(job: Job) -> None:
                 job.send("result", {"evidence": evidence})
                 return
             hygiene = check_hygiene(ws.path, spec)
+            if spec.profile == "api" and ws.source.get("kind") == "code" and hygiene.ok:
+                # El código pegado no trae requirements.txt: se instalan las dependencias del acuerdo.
+                hygiene.requirements = agreed_requirements(spec.allowed_dependencies)
             files, truncated = text_files(ws.path)
             evidence = {"workspace_hash": ws.content_hash, "source": ws.source, "size_bytes": ws.size_bytes,
                         "hygiene": asdict(hygiene), "files": files, "files_truncated": truncated,
