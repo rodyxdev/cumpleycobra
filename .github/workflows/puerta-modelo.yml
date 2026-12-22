@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install -r backend/requirements.txt
-      - name: El modelo declarado pasó el corpus actual
-        run: python scripts/puerta_modelo.py verificar
+      - name: El modelo declarado pasó los dos corpus actuales (60 entregas y APIs)
+        run: python scripts/puerta_modelo.py verificar --api
       - name: La puerta bloquea con una sola falsa aprobación (modelo simulado)
         run: python -m pytest backend/tests/test_puerta_modelo.py -q

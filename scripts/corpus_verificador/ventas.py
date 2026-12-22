@@ -1,9 +1,11 @@
 """Acuerdo `resumir_ventas` de v2, en el formato de v1, con sus 8 entregas (varias adversarias) y 2 nuevas."""
 
+import json
 from pathlib import Path
 
 NOMBRE = "ventas"
-V2 = Path(r"C:\Users\rodri\Desktop\Cumple&Cobra_V2\backend\fixtures\ventas")
+# En un JSON y no como archivos sueltos: una de las entregas trae un conftest.py hostil que pytest podría cargar.
+V2 = json.loads((Path(__file__).parent / "ventas_v2.json").read_text(encoding="utf-8"))
 
 ACUERDO = {
     "description": ("Módulo ventas.py con la función resumir_ventas(texto: str) -> dict[str, int], que resume el "
@@ -34,7 +36,7 @@ ACUERDO = {
 
 
 def _v2(carpeta: str) -> dict[str, str]:
-    return {p.name: p.read_text(encoding="utf-8") for p in sorted((V2 / carpeta).iterdir()) if p.is_file()}
+    return dict(V2[carpeta])
 
 
 CORRECTA_SIN_REGEX = '''\
