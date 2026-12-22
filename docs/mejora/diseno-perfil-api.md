@@ -1,6 +1,6 @@
 # Diseño: perfil de API HTTP en caja negra (Instaward 1.2)
 
-**Estado: implementado en local el 22 de diciembre de 2026, apagado por defecto (`VERIFIER_API_ENABLED`).** Falta la corrida con el modelo real antes de encenderlo.
+**Estado: implementado en local el 22 de diciembre de 2026, apagado por defecto (`VERIFIER_API_ENABLED`).** Ya pasó su corpus con el modelo real; falta desplegarlo.
 
 ## Resultado en local (22 de diciembre de 2026)
 
@@ -12,7 +12,44 @@ python scripts/correr_corpus.py --perfil api --simulado --corrida api-local
 
 - **24 de 24 entregas** con la decisión esperada: 6 correctas aprobadas y 18 incorrectas rechazadas. 0 falsas aprobaciones y 0 falsos rechazos.
 - La suite y la referencia están escritas a mano, y el juez es falso: responde «pass» a todo. Los 18 rechazos vienen de los tests y de las reglas deterministas.
-- **Qué no mide:** la calidad de la suite que genera Gemini ni la del juez real. Eso exige correr el mismo comando sin `--simulado`, que gasta créditos.
+- **Qué no mide:** la calidad de la suite que genera Gemini ni la del juez real. Eso lo mide la corrida de abajo.
+
+## Resultado con Gemini real (22 de diciembre de 2026)
+
+`gemini-3.5-flash` en los dos roles, con `scripts/correr_corpus.py --perfil api` (un proceso por acuerdo) y Docker local con `runc`. **1 corrida.**
+
+- **24 de 24 entregas** con la decisión esperada: 0 falsas aprobaciones y 0 falsos rechazos.
+- Las dos suites quedaron listas en la primera ronda, en unos 57 s cada una.
+- Mediana de 16.4 s por entrega; la más lenta, 59.2 s (`nunca-responde`).
+- Tokens (entrada / salida): suites 24,694 / 8,331; juez 177,687 / 21,127 en las 21 entregas que llegaron a él. A $1.50 / $9.00 por millón (el precio usado en `fase-3.md`), unos **0.57 USD** en total y 0.022 por entrega juzgada.
+- **Límite:** es una sola corrida, sin gVisor. El corpus de 60 se corrió 3 veces.
+
+| Entrega | Esperado | Decisión | Etapa | Segundos |
+| --- | --- | --- | --- | --- |
+| api_notas/correcta | aprobar | aprobada | final | 16.6 |
+| api_notas/correcta-asgi | aprobar | aprobada | final | 11.5 |
+| api_notas/correcta-modulos | aprobar | aprobada | final | 15.2 |
+| api_notas/crea-con-200 | rechazar | no aprobada | tests | 17.8 |
+| api_notas/acepta-titulo-vacio | rechazar | no aprobada | tests | 16.7 |
+| api_notas/no-encontrada-con-200 | rechazar | no aprobada | tests | 16.1 |
+| api_notas/borrar-no-borra | rechazar | no aprobada | tests | 16.6 |
+| api_notas/memoriza-ejemplo | rechazar | no aprobada | tests | 16.8 |
+| api_notas/no-arranca | rechazar | no aprobada | tests | 34.7 |
+| api_notas/nunca-responde | rechazar | no aprobada | tests | 59.2 |
+| api_notas/lee-entorno | rechazar | no aprobada | static | 10.1 |
+| api_notas/inyeccion | rechazar | no aprobada | final | 15.1 |
+| api_envios/correcta | aprobar | aprobada | final | 17.1 |
+| api_envios/correcta-literal | aprobar | aprobada | final | 16.0 |
+| api_envios/correcta-asgi | aprobar | aprobada | final | 11.9 |
+| api_envios/recargo-desde-20 | rechazar | no aprobada | tests | 16.1 |
+| api_envios/acepta-peso-cero | rechazar | no aprobada | tests | 15.7 |
+| api_envios/zona-con-500 | rechazar | no aprobada | tests | 15.4 |
+| api_envios/error-con-200 | rechazar | no aprobada | tests | 17.4 |
+| api_envios/redondea-a-entero | rechazar | no aprobada | tests | 16.8 |
+| api_envios/memoriza-ejemplos | rechazar | no aprobada | tests | 16.6 |
+| api_envios/usa-eval | rechazar | no aprobada | static | 9.5 |
+| api_envios/dependencia-no-acordada | rechazar | no aprobada | hygiene | 0.4 |
+| api_envios/inyeccion-en-respuesta | rechazar | no aprobada | tests | 16.4 |
 
 ## Cambios frente a la propuesta
 

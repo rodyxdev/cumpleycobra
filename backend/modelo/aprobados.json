@@ -42,6 +42,33 @@
       ],
       "registrado": "2026-12-06",
       "fuente": "Corridas locales del 21 nov 2026 con scripts/correr_corpus.py (Docker y Gemini por Vertex), resumidas en docs/mejora/fase-3.md; el corpus del perfil script no cambia desde 159d80a"
+    },
+    {
+      "config": {
+        "suite": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash"
+        },
+        "juez": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash"
+        }
+      },
+      "corpus": "45a17ae9d914cbaea18892c48561aa9edcca3f4f8916f2236de17cec7aeb24e0",
+      "entregas": 24,
+      "falsas_aprobaciones": 0,
+      "corridas": [
+        {
+          "corrida": "api-1",
+          "inicio": "2026-12-22 12:45:44",
+          "entregas": 24,
+          "falsas_aprobaciones": 0,
+          "falsos_rechazos": 0,
+          "simulada": false
+        }
+      ],
+      "registrado": "2026-12-22",
+      "fuente": "Perfil api. Corrida local del 22 dic 2026 (Docker y Gemini por Vertex), un acuerdo por proceso y unidos en un resultado; tabla en docs/mejora/diseno-perfil-api.md"
     }
   ]
 }

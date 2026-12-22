@@ -143,7 +143,7 @@ El verificador por ejecución no puede usar un modelo que no haya pasado el corp
 - Aprobar cualquier modelo nuevo, por ejemplo Muse Spark. Hay que correr `scripts/correr_corpus.py` con Docker y el modelo configurado, lo que gasta créditos, y registrar el resultado con `python scripts/puerta_modelo.py evaluar scripts/.logs/corpus-N.json --registrar`. Una corrida simulada nunca se puede registrar.
 - La comparación de al menos dos modelos que pide el SOW.
 
-**Perfil de API HTTP:** tiene su propio corpus de 24 entregas, que se exige con `verificar --api` (o con `--entorno` si `VERIFIER_API_ENABLED` está encendida). Hoy bloquea: solo se ha corrido con un modelo falso (`correr_corpus.py --perfil api --simulado`), así que el perfil sigue apagado.
+**Perfil de API HTTP:** tiene su propio corpus de 24 entregas, que se exige con `verificar --api` (o con `--entorno` si `VERIFIER_API_ENABLED` está encendida). Gemini 3.5 Flash lo pasó el 22 de diciembre de 2026 (1 corrida, 24 entregas, 0 falsas aprobaciones). El perfil sigue apagado hasta desplegarlo. Para probarlo sin modelo: `correr_corpus.py --perfil api --simulado`.
 
 **Límite:** el modelo de producción se elige con variables de entorno de Cloud Run, que no están en el repositorio. La puerta protege el modelo declarado; antes de cambiar esas variables, hay que correr `python scripts/puerta_modelo.py verificar --entorno` con los valores nuevos.
 
