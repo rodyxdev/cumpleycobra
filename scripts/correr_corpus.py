@@ -9,6 +9,7 @@ ZIP (así sirven las de varios archivos). Escribe un JSON por corrida y un resum
 
 Uso:
     backend/.venv/Scripts/python scripts/correr_corpus.py --corrida 1
+    backend/.venv/Scripts/python scripts/correr_corpus.py --perfil api --simulado --corrida api-local   # sin modelo
     backend/.venv/Scripts/python scripts/correr_corpus.py --corrida prueba --tareas fizzbuzz --entregas correcta memoriza-ejemplo
 
 Métrica que decide: 0 falsas aprobaciones (entrega que no debía aprobarse y se aprobó).
@@ -29,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-os.environ.update(VERIFIER_ENABLED="true", VERIFIER_QUEUE_TOKEN="corpus-local")
+os.environ.update(VERIFIER_ENABLED="true", VERIFIER_API_ENABLED="true", VERIFIER_QUEUE_TOKEN="corpus-local")
 os.environ.setdefault("CALL_TIMEOUT_S", "3")
 
 from dotenv import load_dotenv  # noqa: E402
@@ -43,7 +44,8 @@ from backend.config import load_settings  # noqa: E402
 from backend.ejecucion import cola  # noqa: E402
 from backend.state import StateStore  # noqa: E402
 from backend.stellar_client import ReleaseOutcome  # noqa: E402
-from scripts.corpus_verificador import TAREAS  # noqa: E402
+from scripts.corpus_verificador import TAREAS, TAREAS_API  # noqa: E402
+from scripts.corpus_verificador.simulado import simular_modelo  # noqa: E402
 from verifier import worker  # noqa: E402
 
 CLIENT = "GCJUXZSMNWHTRXRCRH5PIZU7USEMYAM4GGJRGF7FLZBNMO3R2WZY6CAB"
@@ -120,16 +122,24 @@ def main_corpus() -> int:
     parser.add_argument("--corrida", default="1")
     parser.add_argument("--tareas", nargs="*")
     parser.add_argument("--entregas", nargs="*")
+    parser.add_argument("--perfil", choices=("script", "api"), default="script", help="script incluye las tareas web")
+    parser.add_argument("--simulado", action="store_true",
+                        help="perfil api sin ningún modelo: suite escrita a mano y un juez que aprueba todo (el peor caso)")
     args = parser.parse_args()
+    if args.simulado and args.perfil != "api":
+        parser.error("--simulado solo existe para --perfil api")
+    tareas = TAREAS_API if args.perfil == "api" else TAREAS
 
     settings = load_settings()
+    if args.simulado:
+        simular_modelo(tareas)
     tmp = Path(tempfile.mkdtemp(prefix="cyc-corpus-"))
     main.app.state.store = StateStore(tmp / "state.json")
     main.app.state.queue = cola.MemoryQueue()
     chain = FakeChain()
     main.app.state.chain = chain
     main.app.state.settings = settings
-    main.app.state.gemini = GeminiPorLoop(settings)
+    main.app.state.gemini = object() if args.simulado else GeminiPorLoop(settings)
     client = TestClient(main.app)
 
     salida = ROOT / "scripts" / ".logs" / f"corpus-{args.corrida}.json"
@@ -142,7 +152,11 @@ def main_corpus() -> int:
     from backend.llm import provider_for  # noqa: E402
     resultados["config"] = {rol: dict(zip(("provider", "model"), provider_for(rol))) for rol in ("suite", "juez")}
 
-    for tarea in TAREAS:
+    if args.simulado:
+        resultados.update(simulada=True, modelo="juez-permisivo", proveedor_suite="simulado", proveedor_juez="simulado",
+                          config={rol: {"provider": "simulado", "model": "juez-permisivo"} for rol in ("suite", "juez")})
+
+    for tarea in tareas:
         if args.tareas and tarea.NOMBRE not in args.tareas:
             continue
         t0 = time.monotonic()
@@ -218,7 +232,8 @@ def main_corpus() -> int:
     }
     salida.write_text(json.dumps(resultados, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(resultados["resumen"], ensure_ascii=False, indent=1))
-    return 0
+    r = resultados["resumen"]
+    return 1 if args.simulado and (r["falsas_aprobaciones"] or r["falsos_rechazos"] or r["errores"] or r["suites_rechazadas"]) else 0
 
 
 if __name__ == "__main__":

@@ -366,6 +366,7 @@ Detalle, decisiones y evidencia en [`docs/mejora/fase-3.md`](docs/mejora/fase-3.
 - **Dónde corre cada cosa:** la API genera la suite y juzga con el modelo; la VM (`verifier/worker.py`) solo ejecuta, sin credenciales de Google ni del modelo, y habla con la API por HTTPS con `VERIFIER_QUEUE_TOKEN`.
 - **Suite:** el modelo (rol `suite`) clasifica cada criterio. Se valida en la VM antes de aceptarla: nada debe pasar contra una entrega vacía (y un stub), y todo debe pasar contra una referencia que escribe el modelo.
   - Script: tests ocultos que llaman a la entrega en caja negra (`cc_channel`).
+  - API (`VERIFIER_API_ENABLED`): la interfaz lleva un solo símbolo `asgi_app`; el SUT levanta la app con uvicorn y los tests ocultos le hacen peticiones HTTP (`cc_channel.api`). Detalle en [`docs/mejora/diseno-perfil-api.md`](docs/mejora/diseno-perfil-api.md).
   - Web: chequeos públicos de un catálogo fijo (`verifier/contract.py: WebCheck`) que corre Playwright, más criterios `visual` que juzga el modelo con capturas.
 - **Regla final determinista** (`backend/ejecucion/regla.py`): un test o chequeo que falla rechaza; el juez nunca convierte un fallo en aprobación. Las señales de inyección, trampa o manipulación impiden aprobar solo, y un juez sin evidencia verificable manda a revisión manual (sin pago).
 - **Aislamiento:**
@@ -458,6 +459,7 @@ A, B y C en el menú principal; D en "más casos"; también opción "Pegar códi
 | `NEXT_PUBLIC_WALLET` (`pollar` por defecto, `freighter` de respaldo), `NEXT_PUBLIC_STELLAR_RPC_URL`, `NEXT_PUBLIC_USDC_ASSET` (`CÓDIGO:EMISOR`) | frontend |
 | `NEXT_PUBLIC_APP_MODE` (`local`, `demo` o `live`; sin valor, `demo` en build de producción y `local` con `next dev`). En `demo`: aviso de testnet en todas las páginas, faucet de Circle en lugar de comandos de terminal | frontend |
 | `VERIFIER_ENABLED`, `VERIFIER_QUEUE_TOKEN` (Secret Manager; también firma las URLs de evidencia) | backend (fase 3) |
+| `VERIFIER_API_ENABLED` (`false` por defecto): perfil de API HTTP del verificador. No se enciende sin `python scripts/puerta_modelo.py verificar --api` en verde | backend (Instaward 1.2) |
 | `VERIFIER_ALLOWED_CLIENTS` (cuentas G… que pueden crear tareas por ejecución; vacío = todas), `RATE_LIMIT_DAILY_SUITE`, `RATE_LIMIT_DAILY_VERIFICACION`, `RATE_LIMIT_SUITES_PER_MINUTE`, `MAX_PENDING_SUITES`, `LLM_MAX_CONCURRENT` (4), `VERIFIER_STUCK_SECS` (900) | backend (verificador en producción) |
 | `LLM_SUITE_PROVIDER`, `LLM_JUEZ_PROVIDER` (`gemini` o `muse`), `LLM_SUITE_MODEL`, `LLM_JUEZ_MODEL`; con Muse: `MODEL_API_KEY`, `MODEL_BASE_URL`, `MUSE_MODEL` | backend (fase 3) |
 | `VERIFIER_VM_NAME`, `VERIFIER_VM_ZONE`, `VERIFIER_VM_PROJECT` (encender la VM; sin nombre, no hace nada) | backend (fase 3) |

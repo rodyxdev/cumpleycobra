@@ -1,6 +1,29 @@
 # Diseño: perfil de API HTTP en caja negra (Instaward 1.2)
 
-**Estado: propuesta, sin implementar.** Se implementa solo cuando Rodrigo la apruebe.
+**Estado: implementado en local el 22 de diciembre de 2026, apagado por defecto (`VERIFIER_API_ENABLED`).** Falta la corrida con el modelo real antes de encenderlo.
+
+## Resultado en local (22 de diciembre de 2026)
+
+Comando, sin nube y sin llamar a ningún modelo (Docker Desktop, runtime `runc`, no gVisor):
+
+```bash
+python scripts/correr_corpus.py --perfil api --simulado --corrida api-local
+```
+
+- **24 de 24 entregas** con la decisión esperada: 6 correctas aprobadas y 18 incorrectas rechazadas. 0 falsas aprobaciones y 0 falsos rechazos.
+- La suite y la referencia están escritas a mano, y el juez es falso: responde «pass» a todo. Los 18 rechazos vienen de los tests y de las reglas deterministas.
+- **Qué no mide:** la calidad de la suite que genera Gemini ni la del juez real. Eso exige correr el mismo comando sin `--simulado`, que gasta créditos.
+
+## Cambios frente a la propuesta
+
+- **Variable propia.** `VERIFIER_API_ENABLED` mantiene el perfil apagado, y `GET /verifier/acceso` agrega `api` solo cuando está encendido.
+- **Corpus aparte.** Las 24 entregas viven en `TAREAS_API`. La puerta las exige con `verificar --api`, sin invalidar la aprobación del corpus de 60.
+- **Los tests no llaman a `wait_ready()`.** Ya lo hace el `conftest.py` fijo, una sola vez; repetirlo sumaba 20 s por archivo cuando la app no arranca.
+- **Código pegado.** No trae `requirements.txt`, así que se instalan las dependencias del acuerdo.
+- **Una app que no arranca es un rechazo, no una falla del verificador.** Su contenedor termina y pierde la IP; antes el runner lo trataba como error propio o usaba el texto «invalid IP» como dirección.
+- **Dependencias del acuerdo:** en este perfil solo se aceptan nombres de paquetes, sin opciones, URL ni versiones.
+
+Lo que sigue es la propuesta original.
 
 ## Lo que ya existe
 

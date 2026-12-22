@@ -43,6 +43,7 @@ CONFIGURADO = MODELO_DIR / "configurado.json"
 APROBADOS = MODELO_DIR / "aprobados.json"
 ROLES = ("suite", "juez")
 MIN_ENTREGAS = 60
+MIN_ENTREGAS_API = 24     # corpus del perfil api: se aprueba aparte y no cambia el de 60
 SIMULADO = "simulado"
 
 
@@ -91,6 +92,12 @@ def tareas_corpus(incluir_web: bool = False) -> list:
     return [t for t in TAREAS if incluir_web or not t.NOMBRE.startswith("web_")]
 
 
+def tareas_api() -> list:
+    from scripts.corpus_verificador import TAREAS_API
+
+    return list(TAREAS_API)
+
+
 def huella_corpus(tareas=None) -> str:
     """SHA-256 del acuerdo y de cada entrega (id, lo esperado y sus archivos) del perfil script."""
     tareas = tareas if tareas is not None else tareas_corpus()
@@ -119,7 +126,7 @@ def config_de_resultado(res: dict) -> dict:
     return normalizar({rol: {"provider": res.get(f"proveedor_{rol}", "gemini"), "model": modelo} for rol in ROLES})
 
 
-def evaluar(resultados: list[dict], tareas=None) -> dict:
+def evaluar(resultados: list[dict], tareas=None, minimo: int = MIN_ENTREGAS) -> dict:
     """Revisa una o varias corridas del corpus completo. Lanza `Bloqueo` si alguna no pasa."""
     if not resultados:
         raise Bloqueo("No hay resultados que evaluar")
@@ -155,8 +162,8 @@ def evaluar(resultados: list[dict], tareas=None) -> dict:
         corridas.append({"corrida": str(res.get("corrida")), "inicio": res.get("inicio"),
                          "entregas": len(exp), "falsas_aprobaciones": 0,
                          "falsos_rechazos": len(falsos_rechazos), "simulada": bool(res.get("simulada"))})
-    if len(exp) < MIN_ENTREGAS:
-        raise Bloqueo(f"El corpus tiene {len(exp)} entregas; el mínimo acordado es {MIN_ENTREGAS}")
+    if len(exp) < minimo:
+        raise Bloqueo(f"El corpus tiene {len(exp)} entregas; el mínimo acordado es {minimo}")
     return {"config": config, "corpus": huella_corpus(tareas), "entregas": len(exp),
             "falsas_aprobaciones": 0, "corridas": corridas}
 
@@ -173,18 +180,28 @@ def registrar(aprobacion: dict, path: Path = APROBADOS, fuente: str = "") -> Non
 
 # --- Verificación -----------------------------------------------------------------------------
 
-def verificar(config: dict, path: Path = APROBADOS, corpus: str | None = None) -> dict:
+def verificar(config: dict, path: Path = APROBADOS, corpus: str | None = None, minimo: int = MIN_ENTREGAS) -> dict:
     corpus = corpus or huella_corpus()
     datos = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"aprobados": []}
     mismas = [a for a in datos.get("aprobados", []) if normalizar(a["config"]) == config]
     for a in mismas:
-        if a["corpus"] == corpus and a.get("falsas_aprobaciones") == 0 and a.get("entregas", 0) >= MIN_ENTREGAS:
+        if a["corpus"] == corpus and a.get("falsas_aprobaciones") == 0 and a.get("entregas", 0) >= minimo:
             return a
     if mismas:
         raise Bloqueo(f"El modelo {texto(config)} se aprobó con otro corpus: el corpus cambió y hay que volver a correrlo")
     raise Bloqueo(f"El modelo {texto(config)} no ha pasado el corpus de regresión (0 falsas aprobaciones en "
-                  f"{MIN_ENTREGAS} entregas). Córrelo con scripts/correr_corpus.py y regístralo con "
+                  f"{minimo} entregas). Córrelo con scripts/correr_corpus.py y regístralo con "
                   f"`puerta_modelo.py evaluar ... --registrar`")
+
+
+def verificar_api(config: dict, path: Path = APROBADOS) -> dict:
+    """El perfil api solo se enciende (`VERIFIER_API_ENABLED`) si el modelo también pasó su corpus."""
+    try:
+        return verificar(config, path, huella_corpus(tareas_api()), MIN_ENTREGAS_API)
+    except Bloqueo:
+        raise Bloqueo(f"El modelo {texto(config)} no ha pasado el corpus del perfil api ({MIN_ENTREGAS_API} entregas): "
+                      "deja VERIFIER_API_ENABLED apagado, córrelo con `scripts/correr_corpus.py --perfil api` y "
+                      "regístralo con `puerta_modelo.py evaluar ... --perfil api --registrar`") from None
 
 
 # --- Modelo simulado ----------------------------------------------------------------------------
@@ -223,7 +240,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("verificar")
     v.add_argument("--entorno", action="store_true", help="usar LLM_* y GEMINI_MODEL en lugar del archivo declarado")
+    v.add_argument("--api", action="store_true", help="exigir también el corpus del perfil api")
     e = sub.add_parser("evaluar")
+    e.add_argument("--perfil", choices=("script", "api"), default="script")
     e.add_argument("resultados", nargs="+", type=Path)
     e.add_argument("--registrar", action="store_true")
     e.add_argument("--fuente", default="")
@@ -235,9 +254,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "verificar":
             config = config_de_entorno() if args.entorno else config_declarada()
             a = verificar(config)
+            from backend.ejecucion import api_enabled
+
+            if args.api or (args.entorno and api_enabled()):
+                b = verificar_api(config)
+                print(f"PASA (perfil api): {b['entregas']} entregas y 0 falsas aprobaciones")
             print(f"PASA: {texto(config)} aprobado el {a.get('registrado')} con {a['entregas']} entregas y 0 falsas aprobaciones")
         elif args.cmd == "evaluar":
-            a = evaluar(cargar_resultados(args.resultados))
+            api = args.perfil == "api"
+            a = evaluar(cargar_resultados(args.resultados), *((tareas_api(), MIN_ENTREGAS_API) if api else ()))
             print(f"PASA: {texto(a['config'])}, {len(a['corridas'])} corrida(s), {a['entregas']} entregas, 0 falsas aprobaciones")
             if args.registrar:
                 registrar(a, fuente=args.fuente)
